@@ -45,6 +45,9 @@ CONCEPTS = {
     "short_term_debt": (["LongTermDebtCurrent", "DebtCurrent", "ShortTermBorrowings"], "USD", "instant"),
     "long_term_debt": (["LongTermDebtNoncurrent", "LongTermDebt"], "USD", "instant"),
     "equity": (["StockholdersEquity"], "USD", "instant"),
+    "short_term_investments": (["MarketableSecuritiesCurrent", "ShortTermInvestments",
+                                "AvailableForSaleSecuritiesDebtSecuritiesCurrent",
+                                "DebtSecuritiesCurrent"], "USD", "instant"),
 }
 
 
@@ -107,6 +110,51 @@ def annual_series(facts, tags, unit="USD", kind="duration", years=5):
         for end, entry in entries.items():
                 merged.setdefault(end, (entry["val"], tag, entry["filed"]))
     return {end: merged[end] for end in sorted(merged)[-years:]}
+
+def _days_between(start, end):
+    return (date.fromisoformat(end) - date.fromisoformat(start)).days
+
+
+def _entries(facts, tag, unit):
+    return facts["facts"].get("us-gaap", {}).get(tag, {}).get("units", {}).get(unit, [])
+
+
+def latest_value(facts, tags, unit="USD", kind="duration", fy_end=None):
+    """Most recent figure: trailing twelve months for flows, latest balance for instants.
+    TTM = last fiscal year + current year-to-date - prior year-to-date.
+    Returns (value, tag, period_end, filed) or None."""
+    if kind == "instant":
+        best = None
+        for tag in tags:
+            for e in _entries(facts, tag, unit):
+                if e.get("form") in ("10-K", "10-Q") and "start" not in e:
+                    key = (e["end"], e["filed"])
+                    if best is None or key > best[0]:
+                        best = (key, (e["val"], tag, e["end"], e["filed"]))
+        return best[1] if best else None
+
+    for tag in tags:
+        annual = _annual_entries(facts, tag, unit, "duration").get(fy_end)
+        if annual is None:
+            continue
+        entries = _entries(facts, tag, unit)
+        year_to_date = [e for e in entries
+                        if e.get("form") == "10-Q" and "start" in e
+                        and 1 <= _days_between(fy_end, e["start"]) <= 10]
+        if not year_to_date:
+            return annual["val"], tag, fy_end, annual["filed"]
+        ytd = max(year_to_date, key=lambda e: (e["end"], e["filed"]))
+        length = _days_between(ytd["start"], ytd["end"])
+        prior = [e for e in entries
+                 if "start" in e
+                 and abs(_days_between(e["end"], ytd["end"]) - 364) <= 10
+                 and abs(_days_between(e["start"], e["end"]) - length) <= 10]
+        if not prior:
+            continue
+        prior_ytd = max(prior, key=lambda e: e["filed"])
+        return annual["val"] + ytd["val"] - prior_ytd["val"], tag, ytd["end"], ytd["filed"]
+    return None
+
 
 
 def load_company(ticker, years=5):

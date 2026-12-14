@@ -24,17 +24,18 @@ FORMULAS = {
     "ev_to_sales": "enterprise value / revenue",
     "fcf_yield": "free_cash_flow / market_cap",
     "cash_runway_months": "(cash + short-term investments) / -free_cash_flow * 12, only if FCF < 0",
+    "non_operating_share": "(pretax_income - operating_income) / pretax_income; high = earnings rely on non-operating items",
 }
 
 GROUPS = {
     "Growth": ["revenue_cagr", "operating_income_cagr", "eps_cagr"],
-    "Profitability": ["gross_margin", "operating_margin", "net_margin", "roe", "roic"],
+    "Profitability": ["gross_margin", "operating_margin", "net_margin", "roe", "roic", "non_operating_share"],
     "Financial health": ["net_debt_to_ebitda", "current_ratio", "interest_coverage",
                          "free_cash_flow", "fcf_margin", "cash_runway_months"],
     "Valuation": ["pe", "ev_to_ebitda", "ev_to_sales", "fcf_yield"],
 }
 PERCENT = {"revenue_cagr", "operating_income_cagr", "eps_cagr", "gross_margin", "operating_margin",
-           "net_margin", "roe", "roic", "fcf_margin", "fcf_yield"}
+           "net_margin", "roe", "roic", "fcf_margin", "fcf_yield", "non_operating_share"}
 USD = {"free_cash_flow"}
 MONTHS = {"cash_runway_months"}
 
@@ -51,10 +52,21 @@ def _cagr(first, last, periods):
     return (last / first) ** (1 / periods) - 1
 
 
-def compute_ratios(fin):
-    values, ends = fin["values"], fin["ends"]
-    first, prev, last = ends[0], ends[-2], ends[-1]
+def compute_ratios(fin, basis="ttm"):
+    """basis "ttm": margins, returns, health and valuation on the latest twelve months and
+    latest balance sheet. basis "fy": last full fiscal year. Growth is always fiscal-year based."""
+    ends = fin["ends"]
+    first, fy_last = ends[0], ends[-1]
     periods = len(ends) - 1
+    values = {concept: dict(series) for concept, series in fin["values"].items()}
+    if basis == "ttm":
+        for concept, value in fin["ttm"]["values"].items():
+            values[concept]["TTM"] = value
+        last, prev = "TTM", fy_last
+        label = f"twelve months to {fin['ttm']['period_end']}"
+    else:
+        last, prev = fy_last, ends[-2]
+        label = f"fiscal year ending {fy_last}"
     notes = []
 
     def get(concept, end=last):
@@ -67,8 +79,12 @@ def compute_ratios(fin):
         return sum(p or 0 for p in parts)
 
     def liquidity(end):
-        cash = get("cash", end)
-        return None if cash is None else cash + (get("short_term_investments", end) or 0)
+        cash, sti = get("cash", end), get("short_term_investments", end)
+        if cash is None:
+            return None
+        if sti is None:
+            notes.append(f"Short-term investments missing for {end}; treated as 0 (liquidity may be understated)")
+        return cash + (sti or 0)
 
     def average(a, b):
         return None if a is None or b is None else (a + b) / 2
@@ -101,14 +117,16 @@ def compute_ratios(fin):
     ev = None if net_debt is None else market_cap + net_debt
 
     metrics = {
-        "revenue_cagr": _cagr(get("revenue", first), revenue, periods),
-        "operating_income_cagr": _cagr(get("operating_income", first), operating_income, periods),
-        "eps_cagr": _cagr(get("eps_diluted", first), get("eps_diluted"), periods),
+        "revenue_cagr": _cagr(get("revenue", first), get("revenue", fy_last), periods),
+        "operating_income_cagr": _cagr(get("operating_income", first), get("operating_income", fy_last), periods),
+        "eps_cagr": _cagr(get("eps_diluted", first), get("eps_diluted", fy_last), periods),
         "gross_margin": _div(get("gross_profit"), revenue),
         "operating_margin": _div(operating_income, revenue),
         "net_margin": _div(net_income, revenue),
         "roe": _div(net_income, average(get("equity"), get("equity", prev))),
         "roic": _div(nopat, avg_ic) if avg_ic and avg_ic > 0 else None,
+        "non_operating_share": _div(get("pretax_income") - operating_income, get("pretax_income"))
+        if get("pretax_income") and operating_income is not None else None,
         "net_debt_to_ebitda": _div(net_debt, ebitda) if ebitda and ebitda > 0 else None,
         "current_ratio": _div(get("current_assets"), get("current_liabilities")),
         "interest_coverage": _div(operating_income, get("interest_expense")),
@@ -120,7 +138,7 @@ def compute_ratios(fin):
         "ev_to_sales": _div(ev, revenue),
         "fcf_yield": _div(fcf, market_cap),
     }
-    return {"fiscal_year_end": last, "periods": periods, "metrics": metrics,
+    return {"basis": label, "periods": periods, "metrics": metrics,
             "notes": list(dict.fromkeys(notes))}
 
 
@@ -138,10 +156,11 @@ def format_metric(name, value):
 
 if __name__ == "__main__":
     ticker = sys.argv[1] if len(sys.argv) > 1 else "NVDA"
+    basis = "fy" if "--fy" in sys.argv else "ttm"
     fin = build_financials(ticker)
-    result = compute_ratios(fin)
-    print(f"{fin['name']} ({fin['ticker']})  basis: fiscal year ending {result['fiscal_year_end']}, "
-          f"growth over {result['periods']} years, price as of {fin['market']['as_of']}")
+    result = compute_ratios(fin, basis)
+    print(f"{fin['name']} ({fin['ticker']})  basis: {result['basis']}, "
+          f"growth over {result['periods']} fiscal years, price as of {fin['market']['as_of']}")
     for group, names in GROUPS.items():
         print(f"\n{group}")
         for name in names:

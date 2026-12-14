@@ -45,17 +45,18 @@ def _latest(facts, fy_end, quarterly_balance):
     values, sources = {}, {}
     for concept, item in found.items():
         kind = CONCEPTS[concept][2]
-        if item and kind == "duration":
-            values[concept], sources[concept] = item[0], f"SEC, stale ({item[2]})"
-        else:
-            sources[concept] = "missing" + (f" (last SEC value {item[2]})" if item else "")
+        if item and item[2] == period_end:
+            values[concept], sources[concept] = item[0], "SEC"
+            continue
         if kind == "instant":
             value = balance_fallback(quarterly_balance, concept, period_end)
             if value is not None:
                 values[concept], sources[concept] = value, "yfinance"
                 continue
-        if item:
+        if item and kind == "duration":
             values[concept], sources[concept] = item[0], f"SEC, stale ({item[2]})"
+        else:
+            sources[concept] = "missing" + (f" (last SEC value {item[2]})" if item else "")
     return {"period_end": period_end, "values": values, "sources": sources}
 
 

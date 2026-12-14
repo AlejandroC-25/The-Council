@@ -1,4 +1,4 @@
-"""SEC EDGAR client: ticker -> CIK, company facts and annual series."""
+"""SEC EDGAR client: ticker -> CIK, company facts, annual series and latest values."""
 import json
 import os
 import sys
@@ -15,9 +15,9 @@ CACHE_DIR = Path("data/cache")
 TICKERS_URL = "https://www.sec.gov/files/company_tickers.json"
 FACTS_URL = "https://data.sec.gov/api/xbrl/companyfacts/CIK{cik}.json"
 
-# concept -> (candidate XBRL tags in priority order, unit, kind)
-# kind "duration": full-year flow (income statement, cash flow)
-# kind "instant": value at fiscal year end (balance sheet)
+# concept -> (primary XBRL tags in priority order, unit, kind)
+# kind "duration": full-year flow; kind "instant": value at period end.
+# Liquidity and debt are split into components that are ADDED, never alternatives.
 CONCEPTS = {
     # Income statement
     "revenue": (["RevenueFromContractWithCustomerExcludingAssessedTax", "Revenues", "SalesRevenueNet"], "USD", "duration"),
@@ -35,19 +35,27 @@ CONCEPTS = {
                                    "DepreciationAmortizationAndAccretionNet"], "USD", "duration"),
     "operating_cash_flow": (["NetCashProvidedByUsedInOperatingActivities"], "USD", "duration"),
     "capex": (["PaymentsToAcquirePropertyPlantAndEquipment", "PaymentsToAcquireProductiveAssets"], "USD", "duration"),
-    # Balance sheet
+    # Balance sheet: liquidity components
     "cash": (["CashAndCashEquivalentsAtCarryingValue"], "USD", "instant"),
-    "short_term_investments": (["MarketableSecuritiesCurrent", "ShortTermInvestments",
-                                "AvailableForSaleSecuritiesDebtSecuritiesCurrent"], "USD", "instant"),
+    "short_term_investments": (["OtherShortTermInvestments", "ShortTermInvestments"], "USD", "instant"),
+    "marketable_securities": (["MarketableSecuritiesCurrent", "AvailableForSaleSecuritiesDebtSecuritiesCurrent",
+                               "DebtSecuritiesCurrent"], "USD", "instant"),
+    # Balance sheet: totals
     "current_assets": (["AssetsCurrent"], "USD", "instant"),
     "total_assets": (["Assets"], "USD", "instant"),
     "current_liabilities": (["LiabilitiesCurrent"], "USD", "instant"),
-    "short_term_debt": (["LongTermDebtCurrent", "DebtCurrent", "ShortTermBorrowings"], "USD", "instant"),
-    "long_term_debt": (["LongTermDebtNoncurrent", "LongTermDebt"], "USD", "instant"),
+    # Balance sheet: debt components
+    "current_debt": (["LongTermDebtCurrent", "LongTermDebtAndCapitalLeaseObligationsCurrent"], "USD", "instant"),
+    "short_term_borrowings": (["ShortTermBorrowings", "CommercialPaper"], "USD", "instant"),
+    "long_term_debt": (["LongTermDebtNoncurrent", "LongTermDebtAndCapitalLeaseObligations"], "USD", "instant"),
     "equity": (["StockholdersEquity"], "USD", "instant"),
-    "short_term_investments": (["MarketableSecuritiesCurrent", "ShortTermInvestments",
-                                "AvailableForSaleSecuritiesDebtSecuritiesCurrent",
-                                "DebtSecuritiesCurrent"], "USD", "instant"),
+}
+
+# Last-resort tags with a slightly different definition; used only where primary tags have no value
+FALLBACK_TAGS = {
+    "depreciation_amortization": ["Depreciation"],  # excludes amortization
+    "marketable_securities": ["MarketableSecurities"],  # may include non-current holdings
+    "equity": ["StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest"],
 }
 
 
@@ -78,18 +86,22 @@ def company_facts(cik):
     return _get_json(FACTS_URL.format(cik=cik), f"facts_{cik}.json")
 
 
+def _days_between(start, end):
+    return (date.fromisoformat(end) - date.fromisoformat(start)).days
+
+
+def _entries(facts, tag, unit):
+    return facts["facts"].get("us-gaap", {}).get(tag, {}).get("units", {}).get(unit, [])
+
+
 def _annual_entries(facts, tag, unit, kind):
     """Annual values reported in 10-K filings, latest filing wins."""
-    entries = facts["facts"].get("us-gaap", {}).get(tag, {}).get("units", {}).get(unit, [])
     annual = {}
-    for e in entries:
+    for e in _entries(facts, tag, unit):
         if e.get("form") != "10-K":
             continue
         if kind == "duration":
-            if "start" not in e:
-                continue
-            days = (date.fromisoformat(e["end"]) - date.fromisoformat(e["start"])).days
-            if not 350 <= days <= 380:
+            if "start" not in e or not 350 <= _days_between(e["start"], e["end"]) <= 380:
                 continue
         elif "start" in e:
             continue
@@ -99,24 +111,21 @@ def _annual_entries(facts, tag, unit, kind):
     return annual
 
 
-def annual_series(facts, tags, unit="USD", kind="duration", years=5):
-    """Tag with the most recent data wins; other tags only fill gaps.
-    Returns {fiscal_year_end: (value, tag)}."""
-    per_tag = [(tag, _annual_entries(facts, tag, unit, kind)) for tag in tags]
-    per_tag = [(tag, entries) for tag, entries in per_tag if entries]
-    per_tag.sort(key=lambda item: max(item[1]), reverse=True)  # stable: ties keep priority order
+def annual_series(facts, tags, unit="USD", kind="duration", years=5, fallback=()):
+    """Primary tags: the one with the most recent data wins, the others fill gaps.
+    Fallback tags only fill years the primary tags leave empty.
+    Returns {fiscal_year_end: (value, tag, filed)}."""
+    def ranked(tag_list):
+        per_tag = [(tag, _annual_entries(facts, tag, unit, kind)) for tag in tag_list]
+        per_tag = [(tag, entries) for tag, entries in per_tag if entries]
+        per_tag.sort(key=lambda item: max(item[1]), reverse=True)  # stable: ties keep priority
+        return per_tag
+
     merged = {}
-    for tag, entries in per_tag:
+    for tag, entries in ranked(tags) + ranked(fallback):
         for end, entry in entries.items():
-                merged.setdefault(end, (entry["val"], tag, entry["filed"]))
+            merged.setdefault(end, (entry["val"], tag, entry["filed"]))
     return {end: merged[end] for end in sorted(merged)[-years:]}
-
-def _days_between(start, end):
-    return (date.fromisoformat(end) - date.fromisoformat(start)).days
-
-
-def _entries(facts, tag, unit):
-    return facts["facts"].get("us-gaap", {}).get(tag, {}).get("units", {}).get(unit, [])
 
 
 def latest_value(facts, tags, unit="USD", kind="duration", fy_end=None):
@@ -156,35 +165,28 @@ def latest_value(facts, tags, unit="USD", kind="duration", fy_end=None):
     return None
 
 
+def latest_for_concept(facts, concept, fy_end):
+    """Latest value from primary tags; fallback tags win only if they reach a more recent period."""
+    tags, unit, kind = CONCEPTS[concept]
+    candidates = [latest_value(facts, tags, unit, kind, fy_end)]
+    if concept in FALLBACK_TAGS:
+        candidates.append(latest_value(facts, FALLBACK_TAGS[concept], unit, kind, fy_end))
+    candidates = [c for c in candidates if c]
+    return max(candidates, key=lambda c: c[2]) if candidates else None  # ties keep primary
+
 
 def load_company(ticker, years=5):
     cik, name = ticker_to_cik(ticker)
     facts = company_facts(cik)
-    data = {concept: annual_series(facts, tags, unit, kind, years)
+    data = {concept: annual_series(facts, tags, unit, kind, years, FALLBACK_TAGS.get(concept, ()))
             for concept, (tags, unit, kind) in CONCEPTS.items()}
     return name, cik, data
 
 
 if __name__ == "__main__":
-    import pandas as pd
-
     ticker = sys.argv[1] if len(sys.argv) > 1 else "NVDA"
-    years = 5
-    name, cik, data = load_company(ticker, years)
-    print(f"{name} ({ticker})  CIK {cik}")
-
-    columns = sorted({end for series in data.values() for end in series})[-years:]
-    rows = {}
-    for concept, series in data.items():
-        is_eps = concept == "eps_diluted"
-        divisor = 1 if is_eps else 1e6
-        fmt = "{:,.2f}" if is_eps else "{:,.0f}"
-        rows[concept] = [fmt.format(series[end][0] / divisor) if end in series else "-" for end in columns]
-
-    print("\nAnnual values (USD millions; shares in millions; EPS in USD)")
-    print(pd.DataFrame(rows, index=columns).T.to_string())
-
-    print("\nTags used (most recent year)")
+    name, cik, data = load_company(ticker)
+    print(f"{name} ({ticker})  CIK {cik}\n\nTags used (most recent year)")
     for concept, series in data.items():
         tag = series[max(series)][1] if series else "MISSING"
         print(f"  {concept:<26} {tag}")

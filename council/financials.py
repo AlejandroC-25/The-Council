@@ -4,7 +4,7 @@ import sys
 
 import pandas as pd
 
-from council.edgar import CONCEPTS, company_facts, latest_value, load_company
+from council.edgar import CONCEPTS, FALLBACK_TAGS, company_facts, latest_for_concept, load_company
 from council.market import (BALANCE_FALLBACKS, balance_fallback, get_ticker,
                             price_snapshot, split_events, split_factor)
 
@@ -12,51 +12,88 @@ from council.market import (BALANCE_FALLBACKS, balance_fallback, get_ticker,
 SPLIT_RULES = {"diluted_shares": "multiply", "eps_diluted": "divide"}
 # Weighted averages and per-share figures cannot be rolled forward; they stay annual
 FY_ONLY = {"eps_diluted", "diluted_shares"}
+FALLBACK_TAG_SET = {tag for tags in FALLBACK_TAGS.values() for tag in tags}
+# Components that are ADDED to form a total; equal values in one group = same line tagged twice
+ADDITIVE_GROUPS = [["short_term_investments", "marketable_securities"],
+                   ["current_debt", "short_term_borrowings", "long_term_debt"]]
+
+
+def _drop_duplicates(row_values, row_sources):
+    """Keep the first component when two components of the same total have the identical value."""
+    for group in ADDITIVE_GROUPS:
+        seen = {}
+        for concept in group:
+            value = row_values.get(concept)
+            if not value:
+                continue
+            if value in seen:
+                row_values[concept] = 0.0
+                row_sources[concept] = f"duplicate of {seen[value]}, set to 0"
+            else:
+                seen[value] = concept
+
+
+def _sec_source(tag, factor=1.0, rule=None):
+    source = "SEC"
+    if tag in FALLBACK_TAG_SET:
+        source += f", fallback tag {tag}"
+    if rule and factor != 1:
+        source += f", split x{factor:g}"
+    return source
+
+
+def _apply_fallbacks(row_values, row_sources, period_end, balance_sheet):
+    """Fill balance-sheet groups where every component is missing, using yfinance."""
+    for yf_row, concepts in BALANCE_FALLBACKS.items():
+        if any(c in row_values for c in concepts):
+            continue
+        value = balance_fallback(balance_sheet, yf_row, period_end)
+        if value is None:
+            continue
+        row_values[concepts[0]], row_sources[concepts[0]] = value, "yfinance"
+        for other in concepts[1:]:
+            row_values[other], row_sources[other] = 0.0, f"included in {concepts[0]} (yfinance)"
 
 
 def _annual(data, ends, splits, balance_sheet):
-    values, sources = {}, {}
-    for concept, (_, _, kind) in CONCEPTS.items():
-        series = data[concept]
-        values[concept], sources[concept] = {}, {}
-        for end in ends:
-            if end in series:
-                value, _, filed = series[end]
-                factor = split_factor(splits, filed)
-                rule = SPLIT_RULES.get(concept)
-                if rule == "multiply":
-                    value *= factor
-                elif rule == "divide":
-                    value /= factor
-                values[concept][end] = value
-                sources[concept][end] = "SEC" if factor == 1 or not rule else f"SEC, split x{factor:g}"
-            elif kind == "instant" and concept in BALANCE_FALLBACKS:
-                value = balance_fallback(balance_sheet, concept, end)
-                if value is not None:
-                    values[concept][end] = value
-                    sources[concept][end] = "yfinance"
+    values = {concept: {} for concept in CONCEPTS}
+    sources = {concept: {} for concept in CONCEPTS}
+    for end in ends:
+        row_values, row_sources = {}, {}
+        for concept, series in data.items():
+            if end not in series:
+                continue
+            value, tag, filed = series[end]
+            rule = SPLIT_RULES.get(concept)
+            factor = split_factor(splits, filed)
+            if rule == "multiply":
+                value *= factor
+            elif rule == "divide":
+                value /= factor
+            row_values[concept], row_sources[concept] = value, _sec_source(tag, factor, rule)
+            _drop_duplicates(row_values, row_sources)
+        _apply_fallbacks(row_values, row_sources, end, balance_sheet)
+        for concept, value in row_values.items():
+            values[concept][end], sources[concept][end] = value, row_sources[concept]
     return values, sources
 
 
 def _latest(facts, fy_end, quarterly_balance):
-    found = {concept: latest_value(facts, tags, unit, kind, fy_end=fy_end)
-             for concept, (tags, unit, kind) in CONCEPTS.items() if concept not in FY_ONLY}
+    found = {c: latest_for_concept(facts, c, fy_end) for c in CONCEPTS if c not in FY_ONLY}
     period_end = max(item[2] for item in found.values() if item)
-    values, sources = {}, {}
+    values, sources, stale = {}, {}, {}
     for concept, item in found.items():
-        kind = CONCEPTS[concept][2]
         if item and item[2] == period_end:
-            values[concept], sources[concept] = item[0], "SEC"
-            continue
-        if kind == "instant":
-            value = balance_fallback(quarterly_balance, concept, period_end)
-            if value is not None:
-                values[concept], sources[concept] = value, "yfinance"
-                continue
-        if item and kind == "duration":
+            values[concept], sources[concept] = item[0], _sec_source(item[1])
+        elif item and CONCEPTS[concept][2] == "duration":
             values[concept], sources[concept] = item[0], f"SEC, stale ({item[2]})"
-        else:
-            sources[concept] = "missing" + (f" (last SEC value {item[2]})" if item else "")
+        elif item:
+            stale[concept] = item[2]  # old balance: never used
+            _drop_duplicates(values, sources)
+    _apply_fallbacks(values, sources, period_end, quarterly_balance)
+    for concept in found:
+        if concept not in values:
+            sources[concept] = "missing" + (f" (last SEC value {stale[concept]})" if concept in stale else "")
     return {"period_end": period_end, "values": values, "sources": sources}
 
 
@@ -84,19 +121,21 @@ if __name__ == "__main__":
     ends = fin["ends"]
     print(f"{fin['name']} ({fin['ticker']})  CIK {fin['cik']}")
 
-    rows = {c: [_fmt(c, s.get(e)) for e in ends] for c, s in fin["values"].items()}
+    rows = {c: [_fmt(c, fin["values"][c].get(e)) for e in ends] for c in CONCEPTS}
     print("\nAnnual values (USD millions; shares in millions; EPS in USD)")
     print(pd.DataFrame(rows, index=ends).T.to_string())
 
-    print("\nAnnual values not taken directly from SEC filings")
-    adjusted = [(c, e, s) for c, by_end in fin["sources"].items() for e, s in by_end.items() if s != "SEC"]
+    print("\nAnnual values not taken directly from SEC primary tags")
+    adjusted = [(c, e, s) for c in CONCEPTS for e, s in fin["sources"][c].items() if s != "SEC"]
     for concept, end, source in adjusted or [("none", "", "")]:
         print(f"  {concept:<24} {end}  {source}")
 
     ttm = fin["ttm"]
     print(f"\nLatest twelve months / latest balance, period ending {ttm['period_end']} (USD millions)")
-    for concept, source in ttm["sources"].items():
-        print(f"  {concept:<26} {_fmt(concept, ttm['values'].get(concept)):>10}  {source}")
+    for concept in CONCEPTS:
+        if concept in FY_ONLY:
+            continue
+        print(f"  {concept:<26} {_fmt(concept, ttm['values'].get(concept)):>10}  {ttm['sources'][concept]}")
 
     m = fin["market"]
     print(f"\nMarket ({m['as_of']}): price {m['price']:,.2f}  "

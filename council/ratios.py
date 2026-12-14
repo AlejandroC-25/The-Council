@@ -25,6 +25,8 @@ FORMULAS = {
     "fcf_yield": "free_cash_flow / market_cap",
     "cash_runway_months": "(cash + short-term investments) / -free_cash_flow * 12, only if FCF < 0",
     "non_operating_share": "(pretax_income - operating_income) / pretax_income; high = earnings rely on non-operating items",
+    "liquidity": "cash + short_term_investments + marketable_securities (components are added)",
+    "total_debt": "current_debt + short_term_borrowings + long_term_debt (components are added)",
 }
 
 GROUPS = {
@@ -73,18 +75,19 @@ def compute_ratios(fin, basis="ttm"):
         return values[concept].get(end)
 
     def total_debt(end):
-        parts = [get("short_term_debt", end), get("long_term_debt", end)]
+        parts = [get(c, end) for c in ("current_debt", "short_term_borrowings", "long_term_debt")]
         if all(p is None for p in parts):
             notes.append(f"No debt reported for {end}; assumed 0")
         return sum(p or 0 for p in parts)
 
     def liquidity(end):
-        cash, sti = get("cash", end), get("short_term_investments", end)
+        cash = get("cash", end)
         if cash is None:
             return None
-        if sti is None:
-            notes.append(f"Short-term investments missing for {end}; treated as 0 (liquidity may be understated)")
-        return cash + (sti or 0)
+        investments = [get("short_term_investments", end), get("marketable_securities", end)]
+        if all(i is None for i in investments):
+            notes.append(f"No short-term investments or marketable securities for {end}; liquidity is cash only")
+        return cash + sum(i or 0 for i in investments)
 
     def average(a, b):
         return None if a is None or b is None else (a + b) / 2
@@ -116,6 +119,10 @@ def compute_ratios(fin, basis="ttm"):
     market_cap = fin["market"]["market_cap"]
     ev = None if net_debt is None else market_cap + net_debt
 
+    first_revenue, last_revenue = get("revenue", first), get("revenue", fy_last)
+    if first_revenue and last_revenue and first_revenue < 0.1 * last_revenue:
+        notes.append(f"Revenue in {first} was under 10% of {fy_last}; growth rates start from a very small base")
+
     metrics = {
         "revenue_cagr": _cagr(get("revenue", first), get("revenue", fy_last), periods),
         "operating_income_cagr": _cagr(get("operating_income", first), get("operating_income", fy_last), periods),
@@ -126,10 +133,11 @@ def compute_ratios(fin, basis="ttm"):
         "roe": _div(net_income, average(get("equity"), get("equity", prev))),
         "roic": _div(nopat, avg_ic) if avg_ic and avg_ic > 0 else None,
         "non_operating_share": _div(get("pretax_income") - operating_income, get("pretax_income"))
-        if get("pretax_income") and operating_income is not None else None,
+        if get("pretax_income") and get("pretax_income") > 0 and operating_income is not None else None,
         "net_debt_to_ebitda": _div(net_debt, ebitda) if ebitda and ebitda > 0 else None,
         "current_ratio": _div(get("current_assets"), get("current_liabilities")),
-        "interest_coverage": _div(operating_income, get("interest_expense")),
+        "interest_coverage": _div(operating_income, get("interest_expense"))
+        if operating_income is not None and operating_income > 0 else None,
         "free_cash_flow": fcf,
         "fcf_margin": _div(fcf, revenue),
         "cash_runway_months": _div(liquid, -fcf) * 12 if fcf is not None and fcf < 0 and liquid else None,

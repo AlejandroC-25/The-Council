@@ -4,16 +4,17 @@ from datetime import date
 import pandas as pd
 import yfinance as yf
 
-# concept -> yfinance balance-sheet row, used only when EDGAR has a gap
+# yfinance row -> SEC concepts it aggregates. Used only when EVERY listed concept is
+# missing for that date: the total goes into the first concept, the rest are set to 0.
 BALANCE_FALLBACKS = {
-    "cash": "Cash And Cash Equivalents",
-    "short_term_investments": "Other Short Term Investments",
-    "current_assets": "Current Assets",
-    "total_assets": "Total Assets",
-    "current_liabilities": "Current Liabilities",
-    "short_term_debt": "Current Debt",
-    "long_term_debt": "Long Term Debt",
-    "equity": "Stockholders Equity",
+    "Cash And Cash Equivalents": ["cash"],
+    "Other Short Term Investments": ["short_term_investments", "marketable_securities"],
+    "Current Assets": ["current_assets"],
+    "Total Assets": ["total_assets"],
+    "Current Liabilities": ["current_liabilities"],
+    "Current Debt": ["current_debt", "short_term_borrowings"],
+    "Long Term Debt": ["long_term_debt"],
+    "Stockholders Equity": ["equity"],
 }
 
 
@@ -35,12 +36,11 @@ def split_factor(splits, filed):
     return factor
 
 
-def balance_fallback(balance_sheet, concept, fiscal_end, tolerance_days=10):
-    """yfinance value for a balance-sheet concept near the EDGAR fiscal year end."""
-    row = BALANCE_FALLBACKS.get(concept)
-    if row is None or row not in balance_sheet.index:
+def balance_fallback(balance_sheet, row, period_end, tolerance_days=10):
+    """yfinance value of a balance-sheet row near the SEC period end."""
+    if row not in balance_sheet.index:
         return None
-    target = date.fromisoformat(fiscal_end)
+    target = date.fromisoformat(period_end)
     for column in balance_sheet.columns:
         if abs((column.date() - target).days) <= tolerance_days:
             value = balance_sheet.at[row, column]

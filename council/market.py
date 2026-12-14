@@ -56,3 +56,28 @@ def price_snapshot(yticker):
         "market_cap": float(fi.market_cap),
         "shares": float(fi.shares),
     }
+
+def price_risk(yticker, benchmark="SPY", period="1y"):
+    """One-year return, annualized volatility, beta vs the S&P 500 and max drawdown."""
+    prices = yticker.history(period=period, auto_adjust=True)["Close"]
+    bench = yf.Ticker(benchmark).history(period=period, auto_adjust=True)["Close"]
+    returns = prices.pct_change().dropna()
+    joined = pd.concat([returns, bench.pct_change().dropna()], axis=1, join="inner").dropna()
+    joined.columns = ["stock", "bench"]
+    return {
+        "return_1y": float(prices.iloc[-1] / prices.iloc[0] - 1),
+        "volatility_1y": float(returns.std() * 252 ** 0.5),
+        "beta_1y": float(joined["stock"].cov(joined["bench"]) / joined["bench"].var()),
+        "max_drawdown_1y": float((prices / prices.cummax() - 1).min()),
+    }
+
+
+def next_earnings_date(yticker):
+    """Next scheduled earnings date, or None if yfinance has no upcoming date."""
+    try:
+        calendar = yticker.calendar
+    except Exception:
+        return None
+    dates = calendar.get("Earnings Date") if isinstance(calendar, dict) else None
+    upcoming = [d for d in (dates or []) if d >= date.today()]
+    return upcoming[0].isoformat() if upcoming else None

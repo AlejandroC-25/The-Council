@@ -5,8 +5,8 @@ import sys
 import pandas as pd
 
 from council.edgar import CONCEPTS, FALLBACK_TAGS, company_facts, latest_for_concept, load_company
-from council.market import (BALANCE_FALLBACKS, balance_fallback, get_ticker,
-                            price_snapshot, split_events, split_factor)
+from council.market import (BALANCE_FALLBACKS, balance_fallback, get_ticker, next_earnings_date,
+                            price_risk, price_snapshot, split_events, split_factor)
 
 # How a split changes each per-share concept
 SPLIT_RULES = {"diluted_shares": "multiply", "eps_diluted": "divide"}
@@ -106,7 +106,8 @@ def build_financials(ticker, years=5):
     ttm = _latest(company_facts(cik), ends[-1], yticker.quarterly_balance_sheet)
     return {"ticker": ticker.upper(), "name": name, "cik": cik, "ends": ends,
             "values": values, "sources": sources, "ttm": ttm,
-            "market": price_snapshot(yticker)}
+            "market": price_snapshot(yticker), "risk": price_risk(yticker),
+            "next_earnings": next_earnings_date(yticker)}
 
 
 def _fmt(concept, value):
@@ -140,3 +141,8 @@ if __name__ == "__main__":
     m = fin["market"]
     print(f"\nMarket ({m['as_of']}): price {m['price']:,.2f}  "
           f"market cap {m['market_cap'] / 1e9:,.0f} B  shares {m['shares'] / 1e6:,.0f} M")
+
+    r = fin["risk"]
+    print(f"Risk (1y): return {r['return_1y']:.1%}  volatility {r['volatility_1y']:.1%}  "
+          f"beta {r['beta_1y']:.2f}  max drawdown {r['max_drawdown_1y']:.1%}")
+    print(f"Next earnings: {fin['next_earnings'] or 'not available'}")

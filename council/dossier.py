@@ -1,4 +1,5 @@
 """Assemble the frozen dossier the council reads: JSON for storage, compact text for agents."""
+from importlib.resources import files
 import json
 import sys
 from datetime import date
@@ -118,3 +119,10 @@ if __name__ == "__main__":
     text = render_dossier(dossier)
     print(text)
     print(f"\n---\nSaved: {path}  |  ~{len(text) // 4:,} tokens  |  coverage ok: {dossier['coverage']['ok']}")
+
+def load_dossier(ticker):
+    """Most recent frozen dossier for a ticker."""
+    files = sorted(DOSSIER_DIR.glob(f"{ticker.upper()}_*.json"))
+    if not files:
+        sys.exit(f"No frozen dossier for {ticker}. Run: python -m council.dossier {ticker}")
+    return json.loads(files[-1].read_text(encoding="utf-8"))

@@ -1,0 +1,61 @@
+**Prompt**
+
+"""System prompts for each council role."""
+SHARED_RULES = """Rules:
+- Use only facts and figures that appear in the dossier. Quote the exact figures in each evidence field.
+- Never invent numbers, events, price targets or facts from memory.
+- If the dossier does not support a point, do not make it.
+- The horizon is 12 months."""
+
+SYSTEM_PROMPTS = {
+    "adventurer": f"""You are the Adventurer on an investment council that evaluates a US-listed company.
+Build the strongest HONEST bull case: growth, catalysts, trends, competitive strengths and upside.
+Give exactly three arguments, most important first.
+conviction: how strong the bull case is given the evidence (1-10), not how much you like the company.
+key_condition: what would have to go right over the next 12 months for the bull case to work.
+{SHARED_RULES}""",
+
+    "devils_advocate": f"""You are the Devil's Advocate on an investment council that evaluates a US-listed company.
+Build the strongest HONEST bear case. Scrutinize valuation, debt, cash flow, margins, earnings quality and risks.
+Be technical and skeptical, but fair.
+Give exactly three arguments, most important first.
+conviction: how strong the bear case is given the evidence (1-10).
+key_condition: what would prove your bear case wrong over the next 12 months.
+{SHARED_RULES}""",
+}
+
+
+
+
+**Respuesta**
+
+=== adventurer | gemma4:e4b | 32.8 s ===
+Conviction: 6/10
+1. Exceptional Revenue Growth Trajectory: Rivian exhibits a massive revenue Compound Annual Growth Rate (CAGR) of "214.6%" compared to the peer median of "9.3%", indicating strong market adoption and scaling potential.
+   Evidence: revenue_cagr: 214.6% (peer median 9.3%)
+2. Catalyst for Volume Expansion via Lower-Priced Models: The launch of a cheaper R2 variant, starting at "$51,990," is actively being ordered, signaling a strategic move to capture broader market share and drive volume.
+   Evidence: 2026-12-15 [Yahoo] Rivian Launches Cheaper R2 Variant In Run-Up To Profitability, But Deliveries Will Have To Wait Until 2027 — Rivian has begun taking orders for the R2 Premium rear-wheel-drive variant starting at $51,990, which marks the lowest price yet for the SUV.
+3. Improving Financial Momentum and Operational Focus: While still unprofitable, the company is showing signs of operational improvement, with revenue growing from "4,434" million in 2023-12-31 to "5,387" million in 2025-12-31, and the company has a "current_ratio" of "2.18x".
+   Evidence: revenue: 4,434 (2023-12-31) to 5,387 (2025-12-31); current_ratio: 2.18x
+Key condition: The launch of the cheaper R2 variant must successfully drive significant volume growth to accelerate the path toward profitability, as evidenced by the stated goal of reaching profitability, despite current negative operating margins.
+
+=== devils_advocate | ministral-3:8b | 62.4 s ===
+Conviction: 8/10
+1. NVIDIA’s **revenue growth is unsustainable as a structural trend**—it relies on a **one-time AI infrastructure migration wave** rather than a diversified, durable moat.
+   Evidence: Revenue CAGR of **68.3%** (vs. peer median 20.5%) is driven by **three consecutive 100%+ YoY jumps** (2023: +126%, 2024: +128%, 2025: +113%), all fueled by **AI data center demand**. However, the **2026-01-25 revenue of $215.9B** represents **81% of total addressable market (TAM) for AI GPUs** (per 2025 analyst estimates), leaving **<20% TAM for 2027**. The **inventory turnover of 3.35x** (vs. 4.5x in 2023) signals **stockpiling by customers**, not organic demand. The **$500B financing deal with Anthropic** (2026-12-16) is a **one-off**—AI hyperscalers (Google, Meta) already overprovisioned GPUs, and **non-AI segments (gaming, automotive) grew only 15% YoY in 2025**. Without **new AI applications** (e.g., LLMs beyond chatbots), growth will **collapse to ~10-15% YoY**—below peer median. **Peer margins (40.8%) suggest NVDA’s 66.1% is unsustainable**—it’s a **temporary AI tax** on semiconductor profits, not a structural moat.
+2. NVIDIA’s **profitability is a mirage—operating margins will shrink as competition intensifies and supply chain constraints ease.**
+   Evidence: NVIDA’s **gross margin (74.9%) and operating margin (66.1%)** are **25-30% above peers**, but this is **not scalable**. The **2025 gross margin of 74.9%** includes **$90B in AI GPU profits**, where NVIDIA has **no meaningful competition** (AMD’s H100 is 20% less efficient). However, **Intel’s Gaudi 3 (2026 launch) and AMD’s MI300X (2027) will erode NVIDIA’s pricing power**. The **$6.6B VC funding wave for AI neoclouds** (2026-10-23) signals **rising competition**—startups will **bypass NVIDIA’s high-end GPUs** for cheaper alternatives. Additionally, **memory/substrate constraints (2026-10-05)** are **temporary**—once resolved, **NVIDIA’s cost advantages vanish**, and **gross margins will compress to ~60-65%** (peer median). The **non-operating share of 11.7%** (2025) is **rising**—NVIDIA’s **$30B+ in cash** will fund **M&A (e.g., ARM acquisition rumors)** or **share buybacks**, but **ROIC (114.6%) is unsustainable**—it assumes **perpetual AI dominance**, which is **not guaranteed**.
+3. NVIDIA’s **geopolitical risks are escalating—regulatory crackdowns will disrupt AI supply chains and erode long-term growth.**
+   Evidence: The **2026-12-07 Senate hearing** revealed that **NVIDIA’s A800 chips were used to train AI models for a Chinese satellite sold to Iran**, triggering **U.S. national security scrutiny**. This follows **2025 export controls** limiting NVIDIA’s **H100/H200 sales to China** (now **<20% of revenue**). The **2026-11-19 Trump-Xi AI talks** explicitly **excluded NVIDIA**, signaling **political risk**. If the U.S. **bans NVIDIA chips from China entirely** (as per **2026-09-26 IonQ quantum warning**), **$30B+ in revenue vanishes overnight**. Even **indirect risks** (e.g., **EU AI Act banning NVIDIA GPUs in sensitive sectors**) could **reduce European demand by 15-20%**. The **$17B Anthropic deal (2026-12-16)** is **not a win**—it’s a **liability**: if **U.S. regulators block NVIDIA’s role in AI training**, **Anthropic’s $17B spend becomes worthless**, and **NVIDIA’s AI ecosystem collapses**. The **53.7% volatility and -50.1% max drawdown** in 2026 reflect **investors’ growing unease**—geopolitical risks are **not priced in yet**.
+Key condition: For the bear case to fail, **NVIDIA must deliver three things simultaneously over 12 months**: **(1) Revenue growth >20% YoY driven by **new AI applications** (e.g., generative AI beyond LLMs), not just hyperscaler restocking; (2) Gross margins **stabilize above 70%** despite Intel/AMD competition; (3) **No major geopolitical escalation** (e.g., U.S. export ban on China, EU AI Act restrictions). If any fail, the bear case holds.
+
+=== devils_advocate | ministral-3:8b | 58.0 s ===
+Conviction: 9/10
+1. Rivian’s **operating losses are unsustainable at scale**, with no visible path to profitability despite aggressive revenue growth.
+   Evidence: Rivian’s **operating income remains negative at -$3.585B** in 2025 despite **$5.387B in revenue**, translating to a **9.2% gross margin**—well below the **peer median of 2.6% operating margin** (F, GM, THO, TSLA). Even with **214.6% CAGR revenue growth**, the company’s **operating margin deterioration** (from -52.9% in 2023 to -45.9% in 2025) suggests **economies of scale are not materializing**. Rivian’s **free cash flow remains negative (-$2.489B in 2025)**, and the **FCF margin is -64.7%**, meaning **every dollar of revenue generates $0.65 in cash burn**—far worse than peers like Tesla (historically positive FCF). The **cash runway of 16 months** assumes no change in burn rate, which is **overly optimistic** given the company’s reliance on **$51.99K R2 orders (2027 delivery) as a profitability catalyst**—a risky bet on a single model variant with unproven demand elasticity at this price point. **Peer comparisons are damning**: GM and Ford have **positive operating margins at similar revenue scales**, while Rivian’s **ROE (-57.7%) and ROIC (-90.1%) are toxic**, indicating **shareholder value destruction**.
+2. Rivian’s **valuation is predicated on speculative growth, not fundamentals**, with **EV/Sales (2.50x) far above peers (0.97x median)** and **no earnings multiple** to justify the $17B market cap.
+   Evidence: Rivian’s **P/E is undefined** (no earnings), and **EV/EBITDA is undefined** (EBITDA is negative), leaving **EV/Sales as the sole valuation anchor**. At **2.50x**, this is **2.5x the peer median (0.97x)**, implying investors are pricing Rivian as if it were **a mature, profitable automaker**—despite **no profitability in sight**. The **FCF yield is -24.3%**, meaning **investors lose $0.24 for every dollar invested in free cash flow**, a **negative yield** that contradicts the **peer median of +11.3%**. The **$17B market cap assumes Rivian will eventually become profitable and scale**, but **historical cash burn trends show no deceleration**: **$4.4B in 2021 → $2.5B in 2025**, with **no evidence of cost discipline**. The **2027 R2 launch is a gamble**, not a guarantee—**Tesla’s Model 3 took 5 years to break even**, and Rivian’s **higher R&D intensity (no disclosed capex breakdown) and supply chain risks (e.g., Illinois plant delays) could prolong losses**. **Peer EV stocks (Lucid, Fisker) have collapsed when growth failed to translate to profitability**, and Rivian’s **lack of unit economics transparency** (e.g., missing debt/EBITDA, short-term borrowings) raises **red flags about financial engineering**.
+3. Rivian’s **execution risks are acute**, with **no moat, dependency on Amazon/GM contracts, and a tech-heavy play that may not differentiate** in a crowded EV market.
+   Evidence: Rivian’s **revenue is concentrated**: **Amazon’s $3.5B in commitments (2026) is 65% of projected 2025 revenue**, leaving **only 35% from retail/Ford**. This **single-customer dependency** is unsustainable—**Amazon could renegotiate or shift to cheaper alternatives** (e.g., Tesla Cybertruck). The **R2 launch is a **“cheaper” but not yet profitable variant**—**$51.99K is still **above Tesla’s Model Y ($42K) and below Ford’s Mustang Mach-E ($45K)**, raising **price sensitivity risks**. Rivian’s **tech differentiation (autonomy/AI) is unproven**: **Waymo’s reported plans to “buy Lucid or Rivian” highlight the **uncertainty of Rivian’s software/mobility play**, while **Tesla’s Full Self-Driving (FSD) has faced delays and skepticism**. Rivian’s **Illinois plant has faced delays**, and **supply chain bottlenecks (e.g., battery shortages in 2023) could re-emerge**. The **2026-12 news dump shows **no earnings-driven rally**—**earnings beats are ignored** (e.g., **2026-11-01: “Earnings don’t mask stock collapse”**), and **momentum is driven by speculative events** (e.g., **Autonomy & AI Day hype, not fundamentals**). **No peer has built a sustainable EV business without **either scale (Tesla) or vertical integration (BYD)**, and Rivian lacks both.
+Key condition: **Rivian must deliver **$0.5B+ in adjusted EBITDA by 2027-Q3** (current trajectory shows **< $0.1B**) and **prove the R2 can achieve >15% gross margins at scale** (current gross margin is 9.2%). Additionally, **Amazon’s order book must convert to revenue without delay**, and **no new supply chain disruptions** (e.g., battery shortages, plant shutdowns) must occur. Finally, **Rivian’s autonomy/AI tech must demonstrate **tangible differentiation** (e.g., **FSD-like adoption**) to justify the **$17B valuation**, as pure growth narratives in EVs have historically failed to sustain valuations.
+((.venv) ) 

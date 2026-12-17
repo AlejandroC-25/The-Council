@@ -109,6 +109,33 @@ def build_financials(ticker, years=5):
             "market": price_snapshot(yticker), "risk": price_risk(yticker),
             "next_earnings": next_earnings_date(yticker)}
 
+def build_financials(ticker, years=5, with_risk=True):
+    name, cik, data = load_company(ticker, years)
+    yticker = get_ticker(ticker)
+    splits = split_events(yticker)
+    ends = sorted({end for series in data.values() for end in series})[-years:]
+    values, sources = _annual(data, ends, splits, yticker.balance_sheet)
+    ttm = _latest(company_facts(cik), ends[-1], yticker.quarterly_balance_sheet)
+    result = {"ticker": ticker.upper(), "name": name, "cik": cik, "ends": ends,
+              "values": values, "sources": sources, "ttm": ttm,
+              "market": price_snapshot(yticker)}
+
+
+def build_financials(ticker, years=5, with_risk=True):
+    name, cik, data = load_company(ticker, years)
+    yticker = get_ticker(ticker)
+    splits = split_events(yticker)
+    ends = sorted({end for series in data.values() for end in series})[-years:]
+    values, sources = _annual(data, ends, splits, yticker.balance_sheet)
+    ttm = _latest(company_facts(cik), ends[-1], yticker.quarterly_balance_sheet)
+    result = {"ticker": ticker.upper(), "name": name, "cik": cik, "ends": ends,
+              "values": values, "sources": sources, "ttm": ttm,
+              "market": price_snapshot(yticker)}
+    if with_risk:
+        result["risk"] = price_risk(yticker)
+        result["next_earnings"] = next_earnings_date(yticker)
+    return result
+
 
 def _fmt(concept, value):
     if value is None:

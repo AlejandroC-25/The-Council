@@ -48,6 +48,16 @@ def check_thesis(thesis, dossier_text):
     missing = untraceable(text, dossier_text)
     return {"numbers": len(numbers), "untraceable": missing}
 
+JUDGE_DIMENSIONS = ["growth", "profitability", "financial_health", "valuation", "risks_and_catalysts"]
+
+
+def check_judge(report, dossier_text):
+    """Numbers in the judge's own reasoning. unsupported_claims is excluded: it may quote bad numbers on purpose."""
+    parts = [getattr(report, d).reason for d in JUDGE_DIMENSIONS]
+    text = " ".join(parts + [report.deciding_point, report.what_would_change])
+    return {"numbers": len(extract_numbers(text)), "untraceable": untraceable(text, dossier_text)}
+
+
 
 if __name__ == "__main__":
     import json

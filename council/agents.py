@@ -3,7 +3,7 @@ import sys
 from tabnanny import check
 import time
 
-from ollama import ResponseError, chat
+from ollama import ResponseError, chat, ps
 from pydantic import ValidationError
 
 from council.config import MODEL_OPTIONS, ROLE_MODELS, THINK
@@ -19,10 +19,20 @@ from pathlib import Path
 from council.prompts import PROMPT_VERSION
 
 
+def _wait_until_unloaded(timeout=30):
+    """keep_alive=0 unloads in the background; loading the next model too early
+    crashes CUDA on an 8 GB GPU. Wait until Ollama reports no loaded models."""
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        if not ps().models:
+            return
+        time.sleep(1)
+
 def run_agent(role, user_content, schema, model=None):
     model = model or ROLE_MODELS[role]
     start = time.perf_counter()
-    for attempt in range(2):
+    _wait_until_unloaded()
+    for attempt in range(3):
         try:
             response = chat(
                 model=model,
@@ -35,9 +45,10 @@ def run_agent(role, user_content, schema, model=None):
             )
             break
         except ResponseError:
-            if attempt == 1:
+            if attempt == 2:
                 raise
-            time.sleep(3) 
+            time.sleep(5 * (attempt + 1))  # 5 s, then 10 s
+            _wait_until_unloaded()
     seconds = round(time.perf_counter() - start, 1)
     raw = response.message.content
     try:
@@ -45,7 +56,6 @@ def run_agent(role, user_content, schema, model=None):
     except ValidationError as exc:
         output, error = None, str(exc)
     return {"role": role, "model": model, "seconds": seconds, "output": output, "raw": raw, "error": error}
-
 
 RUNS_DIR = Path("data/runs")
 

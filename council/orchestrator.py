@@ -32,8 +32,10 @@ class CouncilState(TypedDict, total=False):
 
 def _thesis_node(role):
     def node(state):
+        print(f"> {role} ({state['models'][role]})...", flush=True)
         result = run_agent(role, state["dossier_text"], Thesis, state["models"][role])
         result["check"] = check_thesis(result["output"], state["dossier_text"]) if result["output"] else None
+        print(f"  done in {result['seconds']} s", flush=True)
         return {role: result}
     return node
 
@@ -51,12 +53,14 @@ def _thesis_block(title, result):
 
 
 def judge_node(state):
+    print(f"> judge ({state['models']['judge']})...", flush=True)
     bull = _thesis_block("Adventurer (bull thesis)", state["adventurer"])
     bear = _thesis_block("Devil's Advocate (bear thesis)", state["devils_advocate"])
     theses = [bull, bear] if state["judge_order"] == "bull_first" else [bear, bull]
     content = f"{state['dossier_text']}\n\n# Council theses\n\n" + "\n\n".join(theses)
     result = run_agent("judge", content, JudgeReport, state["models"]["judge"])
     result["check"] = check_judge(result["output"], state["dossier_text"]) if result["output"] else None
+    print(f"  done in {result['seconds']} s", flush=True)
     return {"judge": result}
 
 
@@ -99,11 +103,12 @@ def save_council(state):
     path = COUNCILS_DIR / f"{stamp}_{state['dossier']['ticker']}.json"
 
     def pack(result):
-        return {key: result.get(key) for key in ("model", "seconds", "raw", "error", "check")}
+        return {key: result.get(key) for key in ("model", "seconds", "raw", "error", "check", "thinking")}
 
     record = {"ticker": state["dossier"]["ticker"], "dossier_created": state["dossier"]["created"],
               "prompt_version": PROMPT_VERSION, "judge_prompt_version": JUDGE_PROMPT_VERSION,
               "options": MODEL_OPTIONS, "think": THINK, "judge_order": state["judge_order"],
+              "models": state["models"],
               "adventurer": pack(state["adventurer"]), "devils_advocate": pack(state["devils_advocate"]),
               "judge": pack(state["judge"]), "verdict": state["verdict"]}
     path.write_text(json.dumps(record, indent=2, ensure_ascii=False), encoding="utf-8")

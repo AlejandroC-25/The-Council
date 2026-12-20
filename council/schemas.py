@@ -17,17 +17,18 @@ class Thesis(BaseModel):
 
 
 class DimensionScore(BaseModel):
-    score: int = Field(ge=0, le=10, description="How attractive the company is on this dimension, 0-10")
-    winner: Literal["adventurer", "devils_advocate", "tie"]
+    # Field order matters: the model writes reason first, then decides winner and score
     reason: str = Field(description="One sentence citing dossier figures")
+    winner: Literal["adventurer", "devils_advocate", "tie"]
+    score: int = Field(ge=0, le=10, description="How attractive the company is on this dimension, 0-10")
 
 
 class JudgeReport(BaseModel):
+    unsupported_claims: list[str] = Field(description="Short description of each claim without dossier support, prefixed with the agent")
     growth: DimensionScore
     profitability: DimensionScore
     financial_health: DimensionScore
     valuation: DimensionScore
     risks_and_catalysts: DimensionScore
-    unsupported_claims: list[str] = Field(description="Claims without dossier support, prefixed with the agent")
     deciding_point: str = Field(description="The single factor that matters most for the verdict")
     what_would_change: str = Field(description="Observable development that would move the scores most")

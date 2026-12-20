@@ -2,7 +2,7 @@
 """System prompts for each council role. Bump PROMPT_VERSION on every change."""
 PROMPT_VERSION = "v3"
 
-JUDGE_PROMPT_VERSION = "j2"
+JUDGE_PROMPT_VERSION = "j3"
 
 SHARED_RULES = """Rules:
 - Every number you write must be copied exactly from the dossier, with its unit. Do not round, convert or compute new numbers: no growth rates, differences, projections, scenarios or price targets.

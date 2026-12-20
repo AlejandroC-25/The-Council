@@ -5,4 +5,6 @@ ROLE_MODELS = {
     "judge": "qwen3.5:9b",
 }
 MODEL_OPTIONS = {"temperature": 0.3, "num_ctx": 8192}
-THINK = False
+# Per-role overrides: the judge reasons first, so it needs more context room
+ROLE_OPTIONS = {"judge": {"num_ctx": 12288}}
+THINK = {"adventurer": False, "devils_advocate": False, "judge": True}

@@ -1,22 +1,20 @@
 """Run one council agent on a frozen dossier and validate its structured output."""
+import json
 import sys
-from tabnanny import check
 import time
+from datetime import datetime
+from pathlib import Path
 
 from ollama import ResponseError, chat, ps
 from pydantic import ValidationError
 
-from council.config import MODEL_OPTIONS, ROLE_MODELS, THINK
+from council.config import MODEL_OPTIONS, ROLE_MODELS, ROLE_OPTIONS, THINK
 from council.dossier import load_dossier, render_dossier
-from council.prompts import SYSTEM_PROMPTS
-from council.schemas import Thesis
 from council.factcheck import check_thesis
+from council.prompts import PROMPT_VERSION, SYSTEM_PROMPTS
+from council.schemas import Thesis
 
-import json
-from datetime import datetime
-from pathlib import Path
-
-from council.prompts import PROMPT_VERSION
+RUNS_DIR = Path("data/runs")
 
 
 def _wait_until_unloaded(timeout=30):
@@ -27,6 +25,7 @@ def _wait_until_unloaded(timeout=30):
         if not ps().models:
             return
         time.sleep(1)
+
 
 def run_agent(role, user_content, schema, model=None):
     model = model or ROLE_MODELS[role]
@@ -39,8 +38,8 @@ def run_agent(role, user_content, schema, model=None):
                 messages=[{"role": "system", "content": SYSTEM_PROMPTS[role]},
                           {"role": "user", "content": user_content}],
                 format=schema.model_json_schema(),
-                options=MODEL_OPTIONS,
-                think=THINK,
+                options={**MODEL_OPTIONS, **ROLE_OPTIONS.get(role, {})},
+                think=THINK.get(role, False),
                 keep_alive=0,  # unload right after answering: one 8 GB GPU, one model at a time
             )
             break
@@ -51,13 +50,13 @@ def run_agent(role, user_content, schema, model=None):
             _wait_until_unloaded()
     seconds = round(time.perf_counter() - start, 1)
     raw = response.message.content
+    thinking = getattr(response.message, "thinking", None)
     try:
         output, error = schema.model_validate_json(raw), None
     except ValidationError as exc:
         output, error = None, str(exc)
-    return {"role": role, "model": model, "seconds": seconds, "output": output, "raw": raw, "error": error}
-
-RUNS_DIR = Path("data/runs")
+    return {"role": role, "model": model, "seconds": seconds, "output": output, "raw": raw,
+            "error": error, "thinking": thinking}
 
 
 def save_run(result, ticker, dossier_created, check):
@@ -68,7 +67,7 @@ def save_run(result, ticker, dossier_created, check):
     record = {key: result[key] for key in ("role", "model", "seconds", "raw", "error")}
     record.update({"ticker": ticker, "dossier_created": dossier_created,
                    "prompt_version": PROMPT_VERSION, "options": MODEL_OPTIONS,
-                   "think": THINK, "fact_check": check})
+                   "think": THINK.get(result["role"], False), "fact_check": check})
     path.write_text(json.dumps(record, indent=2, ensure_ascii=False), encoding="utf-8")
     return path
 

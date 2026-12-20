@@ -81,6 +81,11 @@ def ticker_to_cik(ticker):
             return str(row["cik_str"]).zfill(10), row["title"]
     raise ValueError(f"Ticker {ticker} not found in the SEC list")
 
+def company_list():
+    """[(ticker, name)] for every company in the SEC list, for search boxes."""
+    data = _get_json(TICKERS_URL, "company_tickers.json", max_age_hours=24 * 7)
+    return sorted({(row["ticker"].upper(), row["title"]) for row in data.values()})
+
 
 def company_facts(cik):
     return _get_json(FACTS_URL.format(cik=cik), f"facts_{cik}.json")

@@ -3,6 +3,8 @@ base = "dark"
 primaryColor = "#C9A227"
 backgroundColor = "#141312"
 secondaryBackgroundColor = "#1C1B19"
-textColor = "#E8E4DA"
+textColor = "rgb(232, 228, 218)"
 font = "sans serif"
 
+[client]
+toolbarMode = "minimal"

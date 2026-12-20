@@ -16,8 +16,24 @@ CSS = f"""
 .tc-header {{ display: flex; gap: 16px; align-items: center; margin-bottom: 4px; }}
 .tc-title {{ font-size: 30px; font-weight: 500; line-height: 1.2; }}
 .tc-sub {{ color: {MUTED}; font-size: 14px; }}
-.tc-role {{ display: flex; gap: 12px; align-items: center; }}
+.tc-role {{ display: flex; gap: 12px; align-items: center; margin-bottom: 6px; }}
 .tc-role-name {{ font-size: 18px; font-weight: 500; }}
+.tc-sq {{ display: inline-block; width: 10px; height: 10px; margin-right: 3px; }}
+.tc-label {{ color: {MUTED}; font-size: 12px; margin-right: 6px; }}
+.tc-arg {{ margin: 12px 0; }}
+.tc-claim {{ font-weight: 500; }}
+.tc-evidence {{ color: #BDB8AD; font-size: 14px; margin-top: 3px; line-height: 1.6; }}
+.tc-flag {{ background: rgba(200, 72, 62, 0.22); color: #F08A80; border-bottom: 1px solid #C8483E; padding: 0 3px; }}
+.tc-badge {{ font-size: 13px; padding: 2px 8px; border: 1px solid; display: inline-block; margin-top: 6px; }}
+.tc-dim {{ display: grid; grid-template-columns: 150px 150px 150px 1fr; gap: 12px; align-items: baseline;
+           padding: 8px 0; border-bottom: 1px solid #2A2926; font-size: 14px; }}
+.tc-verdict {{ border: 1px solid; padding: 20px 24px; margin-top: 8px; }}
+.tc-verdict-label {{ font-size: 34px; font-weight: 500; line-height: 1.1; }}
+.tc-metrics {{ display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; margin: 6px 0 4px; }}
+.tc-metric-label {{ color: {MUTED}; font-size: 13px; }}
+.tc-metric-value {{ font-size: 28px; font-weight: 500; line-height: 1.3; }}
+.tc-metric-note {{ color: {MUTED}; font-size: 12px; }}
+.tc-meta {{ color: {MUTED}; font-size: 12px; margin: -6px 0 10px; }}
 </style>
 """
 

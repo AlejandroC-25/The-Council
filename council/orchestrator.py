@@ -90,28 +90,46 @@ def build_graph():
     return graph.compile()
 
 
+def initial_state(dossier, models=None, judge_order="bull_first"):
+    return {"dossier": dossier, "dossier_text": render_dossier(dossier),
+            "models": {**ROLE_MODELS, **(models or {})}, "judge_order": judge_order}
+
+
+def stream_council(dossier, models=None, judge_order="bull_first"):
+    """Yield (node_name, state) each time a node finishes, so a UI can update live."""
+    state = initial_state(dossier, models, judge_order)
+    for chunk in build_graph().stream(state, stream_mode="updates"):
+        for node, update in chunk.items():
+            state.update(update)
+            yield node, state
+
+
 def run_council(ticker, models=None, judge_order="bull_first"):
-    dossier = load_dossier(ticker)
-    state = {"dossier": dossier, "dossier_text": render_dossier(dossier),
-             "models": {**ROLE_MODELS, **(models or {})}, "judge_order": judge_order}
-    return build_graph().invoke(state)
+    return build_graph().invoke(initial_state(load_dossier(ticker), models, judge_order))
+
+
+def to_record(state):
+    """JSON-safe snapshot of a council, complete or in progress."""
+    def pack(result):
+        if not result:
+            return None
+        return {key: result.get(key) for key in ("model", "seconds", "raw", "error", "check", "thinking")}
+
+    dossier = state["dossier"]
+    return {"ticker": dossier["ticker"], "dossier_created": dossier["created"],
+            "prompt_version": PROMPT_VERSION, "judge_prompt_version": JUDGE_PROMPT_VERSION,
+            "options": MODEL_OPTIONS, "think": THINK, "judge_order": state["judge_order"],
+            "models": state["models"],
+            "adventurer": pack(state.get("adventurer")),
+            "devils_advocate": pack(state.get("devils_advocate")),
+            "judge": pack(state.get("judge")), "verdict": state.get("verdict")}
 
 
 def save_council(state):
     COUNCILS_DIR.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     path = COUNCILS_DIR / f"{stamp}_{state['dossier']['ticker']}.json"
-
-    def pack(result):
-        return {key: result.get(key) for key in ("model", "seconds", "raw", "error", "check", "thinking")}
-
-    record = {"ticker": state["dossier"]["ticker"], "dossier_created": state["dossier"]["created"],
-              "prompt_version": PROMPT_VERSION, "judge_prompt_version": JUDGE_PROMPT_VERSION,
-              "options": MODEL_OPTIONS, "think": THINK, "judge_order": state["judge_order"],
-              "models": state["models"],
-              "adventurer": pack(state["adventurer"]), "devils_advocate": pack(state["devils_advocate"]),
-              "judge": pack(state["judge"]), "verdict": state["verdict"]}
-    path.write_text(json.dumps(record, indent=2, ensure_ascii=False), encoding="utf-8")
+    path.write_text(json.dumps(to_record(state), indent=2, ensure_ascii=False), encoding="utf-8")
     return path
 
 

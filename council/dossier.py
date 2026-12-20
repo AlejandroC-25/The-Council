@@ -56,9 +56,9 @@ def build_dossier(ticker):
     }
 
 
-def save_dossier(dossier):
-    DOSSIER_DIR.mkdir(parents=True, exist_ok=True)
-    path = DOSSIER_DIR / f"{dossier['ticker']}_{dossier['created']}.json"
+def save_dossier(dossier, directory=DOSSIER_DIR):
+    directory.mkdir(parents=True, exist_ok=True)
+    path = directory / f"{dossier['ticker']}_{dossier['created']}.json"
     path.write_text(json.dumps(dossier, indent=2, ensure_ascii=False), encoding="utf-8")
     return path
 

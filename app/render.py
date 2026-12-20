@@ -41,9 +41,11 @@ def highlight(text, untraceable):
 
 
 def load_dossier_for(record):
-    path = DOSSIER_DIR / f"{record['ticker']}_{record['dossier_created']}.json"
-    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
-
+    for directory in (DOSSIER_DIR, DOSSIER_DIR / "live"):
+        path = directory / f"{record['ticker']}_{record['dossier_created']}.json"
+        if path.exists():
+            return json.loads(path.read_text(encoding="utf-8"))
+    return None
 
 def _metric(label, value, note=""):
     return (f'<div><div class="tc-metric-label">{label}</div>'

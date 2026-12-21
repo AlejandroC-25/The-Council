@@ -114,7 +114,8 @@ def render_judge(packed):
             st.code((packed.get("raw") or "")[:2000])
             return
         report = JudgeReport.model_validate_json(packed["raw"])
-        role_heading("judge", f"{packed['model']} · {packed['seconds']} s")
+        note = " · retried without reasoning" if packed.get("fallback") else ""
+        role_heading("judge", f"{packed['model']} · {packed['seconds']} s{note}")
         gold = ROLE_COLORS["judge"]
         for name in DIMENSIONS:
             d = getattr(report, name)

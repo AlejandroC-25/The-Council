@@ -59,6 +59,13 @@ def judge_node(state):
     theses = [bull, bear] if state["judge_order"] == "bull_first" else [bear, bull]
     content = f"{state['dossier_text']}\n\n# Council theses\n\n" + "\n\n".join(theses)
     result = run_agent("judge", content, JudgeReport, state["models"]["judge"])
+    result["fallback"] = False
+    if result["error"] and THINK.get("judge"):
+        print("  invalid output with reasoning; retrying without it", flush=True)
+        retry = run_agent("judge", content, JudgeReport, state["models"]["judge"], think=False)
+        retry["seconds"] = round(result["seconds"] + retry["seconds"], 1)
+        retry["fallback"] = True
+        result = retry
     result["check"] = check_judge(result["output"], state["dossier_text"]) if result["output"] else None
     print(f"  done in {result['seconds']} s", flush=True)
     return {"judge": result}
@@ -113,7 +120,7 @@ def to_record(state):
     def pack(result):
         if not result:
             return None
-        return {key: result.get(key) for key in ("model", "seconds", "raw", "error", "check", "thinking")}
+        return {key: result.get(key) for key in ("model", "seconds", "raw", "error", "check", "thinking", "fallback")}
 
     dossier = state["dossier"]
     return {"ticker": dossier["ticker"], "dossier_created": dossier["created"],

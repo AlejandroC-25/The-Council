@@ -27,7 +27,7 @@ def _wait_until_unloaded(timeout=30):
         time.sleep(1)
 
 
-def run_agent(role, user_content, schema, model=None):
+def run_agent(role, user_content, schema, model=None, think=None):
     model = model or ROLE_MODELS[role]
     start = time.perf_counter()
     _wait_until_unloaded()
@@ -39,7 +39,7 @@ def run_agent(role, user_content, schema, model=None):
                           {"role": "user", "content": user_content}],
                 format=schema.model_json_schema(),
                 options={**MODEL_OPTIONS, **ROLE_OPTIONS.get(role, {})},
-                think=THINK.get(role, False),
+                think=THINK.get(role, False) if think is None else think,
                 keep_alive=0,  # unload right after answering: one 8 GB GPU, one model at a time
             )
             break

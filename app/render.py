@@ -1,7 +1,7 @@
 """Draws a council record, live or saved, in the platform's visual language."""
 import html
 import json
-
+import re
 import streamlit as st
 
 from council.dossier import DOSSIER_DIR
@@ -23,9 +23,14 @@ def squares(value, color, total=10):
     return "".join(f'<span class="tc-sq" style="background:{color if i < value else EMPTY_SQUARE}"></span>'
                    for i in range(total))
 
+def strip_markdown(text):
+    """Display only: remove bold/italic markers some models emit despite the prompt."""
+    text = re.sub(r"\*\*(.+?)\*\*", r"\1", text)
+    return re.sub(r"(?<!\w)\*(\S[^*]*?)\*(?!\w)", r"\1", text)
 
 def highlight(text, untraceable):
     """Escape the text and mark every untraceable number in red."""
+    text = strip_markdown(text)
     bad = set(untraceable or [])
     dates = [m.span() for m in DATE.finditer(text)]
     parts, last = [], 0

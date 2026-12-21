@@ -5,7 +5,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from ollama import ResponseError, chat, ps
+from ollama import ResponseError, chat, ps, show
 from pydantic import ValidationError
 
 from council.config import MODEL_OPTIONS, ROLE_MODELS, ROLE_OPTIONS, THINK
@@ -15,6 +15,17 @@ from council.prompts import PROMPT_VERSION, SYSTEM_PROMPTS
 from council.schemas import Thesis
 
 RUNS_DIR = Path("data/runs")
+_THINKING = {}
+
+
+def supports_thinking(model):
+    """Ask Ollama once per model whether it has a reasoning mode."""
+    if model not in _THINKING:
+        try:
+            _THINKING[model] = "thinking" in (show(model).capabilities or [])
+        except Exception:
+            _THINKING[model] = False
+    return _THINKING[model]
 
 
 def _wait_until_unloaded(timeout=30):
@@ -29,6 +40,8 @@ def _wait_until_unloaded(timeout=30):
 
 def run_agent(role, user_content, schema, model=None, think=None):
     model = model or ROLE_MODELS[role]
+    wanted = THINK.get(role, False) if think is None else think
+    use_think = bool(wanted) and supports_thinking(model)
     start = time.perf_counter()
     _wait_until_unloaded()
     for attempt in range(3):
@@ -39,7 +52,7 @@ def run_agent(role, user_content, schema, model=None, think=None):
                           {"role": "user", "content": user_content}],
                 format=schema.model_json_schema(),
                 options={**MODEL_OPTIONS, **ROLE_OPTIONS.get(role, {})},
-                think=THINK.get(role, False) if think is None else think,
+                think=use_think,
                 keep_alive=0,  # unload right after answering: one 8 GB GPU, one model at a time
             )
             break
@@ -56,7 +69,7 @@ def run_agent(role, user_content, schema, model=None, think=None):
     except ValidationError as exc:
         output, error = None, str(exc)
     return {"role": role, "model": model, "seconds": seconds, "output": output, "raw": raw,
-            "error": error, "thinking": thinking}
+            "error": error, "thinking": thinking, "think_used": use_think}
 
 
 def save_run(result, ticker, dossier_created, check):
@@ -64,10 +77,9 @@ def save_run(result, ticker, dossier_created, check):
     RUNS_DIR.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     path = RUNS_DIR / f"{stamp}_{ticker}_{result['role']}_{result['model'].replace(':', '-')}.json"
-    record = {key: result[key] for key in ("role", "model", "seconds", "raw", "error")}
+    record = {key: result[key] for key in ("role", "model", "seconds", "raw", "error", "think_used")}
     record.update({"ticker": ticker, "dossier_created": dossier_created,
-                   "prompt_version": PROMPT_VERSION, "options": MODEL_OPTIONS,
-                   "think": THINK.get(result["role"], False), "fact_check": check})
+                   "prompt_version": PROMPT_VERSION, "options": MODEL_OPTIONS, "fact_check": check})
     path.write_text(json.dumps(record, indent=2, ensure_ascii=False), encoding="utf-8")
     return path
 

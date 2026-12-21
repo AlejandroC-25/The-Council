@@ -120,7 +120,8 @@ def to_record(state):
     def pack(result):
         if not result:
             return None
-        return {key: result.get(key) for key in ("model", "seconds", "raw", "error", "check", "thinking", "fallback")}
+            return {key: result.get(key) for key in
+                ("model", "seconds", "raw", "error", "check", "thinking", "fallback", "think_used")}
 
     dossier = state["dossier"]
     return {"ticker": dossier["ticker"], "dossier_created": dossier["created"],

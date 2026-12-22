@@ -1,5 +1,5 @@
-"""Rotation experiment: every model in every role, on frozen dossiers. Resumable.
-Usage: python -m council.experiment [--dry-run]"""
+"""Rotation experiment: every model in every role, on frozen dossiers. Resumable, runnable in parts.
+Usage: python -m council.experiments [--dry-run] [--limit N] [--cooldown SECONDS]"""
 import itertools
 import json
 import sys
@@ -67,17 +67,24 @@ def load_manifest():
     return manifest
 
 
-def main(dry_run=False):
+def is_done(run):
+    return (EXP_DIR / f"{run['id']}.json").exists()
+
+
+def main(dry_run=False, limit=None, cooldown=0):
     manifest = load_manifest()
     if (manifest["prompt_version"], manifest["judge_prompt_version"]) != (PROMPT_VERSION, JUDGE_PROMPT_VERSION):
         sys.exit("Prompt versions changed since this experiment started. Start a new experiment folder.")
-    todo = [r for r in manifest["runs"] if not (EXP_DIR / f"{r['id']}.json").exists()]
-    print(f"Experiment from {manifest['created']}: {len(manifest['runs'])} councils, "
-          f"{len(todo)} to go, about {len(todo) * MINUTES_PER_COUNCIL / 60:.1f} hours")
+    if manifest["think"] != THINK:
+        sys.exit("Reasoning settings changed since this experiment started. Restore them or delete the manifest.")
+    pending = [r for r in manifest["runs"] if not is_done(r)]
+    todo = pending[:limit] if limit else pending
+    print(f"Experiment from {manifest['created']}: {len(manifest['runs'])} councils, {len(pending)} pending, "
+          f"{len(todo)} in this session (about {len(todo) * MINUTES_PER_COUNCIL / 60:.1f} hours)")
     if dry_run:
         for r in manifest["runs"]:
             roles = " / ".join(r["models"][role] for role in ROLES)
-            print(f"  {r['id']:<14} {r['kind']:<8} {r['judge_order']:<10} {roles}")
+            print(f"  {r['id']:<14} {r['kind']:<8} {r['judge_order']:<10} {roles}  {'done' if is_done(r) else ''}")
         return
 
     for i, run in enumerate(todo, 1):
@@ -99,7 +106,19 @@ def main(dry_run=False):
                                                     encoding="utf-8")
         v = record["verdict"]
         print(f"  {v['label']} ({v['score']}) in {record['minutes']} min", flush=True)
+        if cooldown and i < len(todo):
+            print(f"  cooling down {cooldown} s", flush=True)
+            time.sleep(cooldown)
+
+    remaining = len([r for r in manifest["runs"] if not is_done(r)])
+    print(f"\nSession finished. {remaining} councils still pending.")
+
+
+def _int_arg(name, default=None):
+    if name in sys.argv:
+        return int(sys.argv[sys.argv.index(name) + 1])
+    return default
 
 
 if __name__ == "__main__":
-    main(dry_run="--dry-run" in sys.argv)
+    main(dry_run="--dry-run" in sys.argv, limit=_int_arg("--limit"), cooldown=_int_arg("--cooldown", 0))

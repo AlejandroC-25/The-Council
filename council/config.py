@@ -1,8 +1,8 @@
 """Council configuration. Change models here, never in the code."""
 ROLE_MODELS = {
-    "adventurer": "gemma4:e4b",
-    "devils_advocate": "ministral-3:8b",
-    "judge": "qwen3.5:9b",
+    "adventurer": "qwen3.5:9b",
+    "devils_advocate": "qwen3.5:9b",
+    "judge": "gemma4:e4b",
 }
 MODEL_OPTIONS = {"temperature": 0.3, "num_ctx": 8192}
 # Per-role overrides: the judge reasons first, so it needs more context room
